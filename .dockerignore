@@ -1,0 +1,28 @@
+# Git & CI metadata
+.git/
+.github/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# MLflow tracking data & training/test-only files
+mlruns/
+mlartifacts/
+mlflow.db
+train.py
+promote.py
+tests/
+models/candidate_model.joblib
+models/candidate_meta.json
+
+# Kubernetes manifests & docs (not needed inside container image)
+k8s/
+*.md
+.DS_Store
+Thumbs.db
