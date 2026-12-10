@@ -1,0 +1,26 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# MLflow local tracking & ephemeral candidate artifacts
+mlruns/
+mlartifacts/
+mlflow.db
+models/candidate_model.joblib
+models/candidate_meta.json
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
