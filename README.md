@@ -146,6 +146,6 @@ curl -i -s -X POST http://127.0.0.1:8000/predict \
 
 ## Documentation Guides
 
-- **Study & Video Guide (EN + AR):** See [PROJECT_REPORT.md](./PROJECT_REPORT.md).
+- **Study & Video Guide:** See [PROJECT_REPORT.md](./PROJECT_REPORT.md).
 - **Deployment, Self-Healing & Rollback:** See [RUNBOOK.md](./RUNBOOK.md).
 - **Cloud Cost Estimate & Optimization:** See [COST.md](./COST.md).

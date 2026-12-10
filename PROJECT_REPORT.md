@@ -54,7 +54,7 @@ This guide explains the exact code, dataset, model, metrics, and practical comma
 
 ---
 
-## 3. Practical Walkthrough (التطبيق العملي)
+## 3. Practical Walkthrough
 
 ### A. Training & Promotion / Rejection Gate
 ```bash
@@ -163,20 +163,3 @@ kubectl rollout undo deployment/ml-service
 - **Part 1 (~3m):** Show your GitHub commits/PR (`@jana-ashour`) on `LUBNA-27/ai381-mlops-group02`. Walk through `k8s/deployment.yaml` (`ml-service`, `replicas: 2`, `RollingUpdate` `maxUnavailable: 0`, `250m`/`256Mi` requests, `500m`/`512Mi` limits, `startupProbe`/`readinessProbe`/`livenessProbe` on `/health:8000`, `readOnlyRootFilesystem: true` + `/tmp` `emptyDir`), `k8s/service.yaml` (`ClusterIP` `80 -> 8000`), `README.md`, `RUNBOOK.md`, and `COST.md`. Demonstrate live on Minikube: `kubectl apply -f k8s/`, `kubectl get pods`, `kubectl port-forward service/ml-service 8080:80`, `/health` & `/predict`, `kubectl delete pod` recovery while `/health` stays `200`, and `kubectl rollout undo deployment/ml-service`. **Design choice:** Explain why `replicas: 2`, `maxUnavailable: 0`, and separate readiness/liveness probes guarantee zero-downtime self-healing.
 - **Part 2 (~2m):** Point to Step 6 (`Kubernetes (Minikube)`) on the `README.md` Mermaid diagram. Summarize Lubna's (`train.py`/MLflow, `promote.py`, FastAPI, `pytest`) and Rawan's (`Dockerfile`, CI/Trivy, GHCR) parts in one sentence each. Trace a pod deletion or bad rollout through Kubernetes Service endpoint updates, ReplicaSet recreation, and `kubectl rollout undo`.
 - **Part 3 (~2m — from your real experience):** Explain (1) why Group 02 chose `ClusterIP` + `port-forward` and `250m`/`256Mi` requests for Minikube, (2) the trade-off of `readOnlyRootFilesystem: true` (requiring `/tmp` `emptyDir`) or Minikube vs. managed cloud AKS/EKS/Cloud Run, (3) a real deployment issue fixed (e.g., `IfNotPresent` image loading in Minikube or probe timing), and (4) what you learned.
-
----
-
-## 5. ملخص المشروع بالعربي (Brief Arabic Summary)
-
-**فكرة المشروع:**
-بناء خدمة ذكاء اصطناعي متكاملة وجاهزة للإنتاج (**Customer Churn ML Service**) تتنبأ باحتمالية إلغاء العميل لاشتراكه (`stay = 0` أو `churn = 1`) باستخدام **FastAPI** و**MLflow** و**Docker** و**GitHub Actions** و**Kubernetes (Minikube)**.
-
-**البيانات والنموذج والنتائج الفعلية في المستودع:**
-- **البيانات:** `2,500` سجل عميل مولّدة بشكل حتمي في `train.py` (مقسمة `80%` تدريب / `20%` اختبار)، مع `6` ميزات: `tenure_months`، `monthly_charges`، `total_charges`، `support_tickets`، `contract_type`، `has_autopay`.
-- **النموذج:** انحدار لوجستي مع تنظيم L2 وتقييس الميزات (**`LogisticRegressionL2`**) محفوظ بصيغة `joblib` ومتتبع عبر **MLflow** (`sqlite:///mlflow.db`).
-- **نتائج النموذج الإنتاجي المعتمد (`lr-dfc733c8`):** دقة **`94.20%`** (`accuracy=0.9420`)، `F1=0.8153`، `ROC AUC=0.9872`. ولا يسمح `promote.py` بترقية أي نموذج جديد إلا إذا تجاوز `0.80` وتفوّق على دقة الإنتاج الحالية.
-
-**توزيع الأدوار (Group 02):**
-- **لبنى (Student 1):** التدريب وتتبع MLflow (`train.py`)، بوابة الترقية (`promote.py`)، واجهة FastAPI (`/health` و`/predict` في `app/main.py` و`app/schemas.py`)، والاختبارات الآلية (`tests/test_api.py`).
-- **روان (Student 2):** بناء حاوية الإنتاج (`Dockerfile` متعدد المراحل بمستخدم غير جذري و`HEALTHCHECK`)، وخط CI/CD في GitHub Actions (`.github/workflows/ci.yml`) الذي يشغّل الاختبارات وفحص الثغرات بـ Trivy ويرفع الصورة إلى `ghcr.io`.
-- **جنى (Student 3):** ملفات Kubernetes لبيئة Minikube (`k8s/deployment.yaml` بنسختين `replicas: 2` وفحوصات الصحة وموارد CPU/RAM، و`k8s/service.yaml`)، والتوثيق (`README.md`، `RUNBOOK.md`، `COST.md`، `PROJECT_REPORT.md`).
