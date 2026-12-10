@@ -41,7 +41,7 @@ jobs:
 
       - name: Run automated API and promotion gate tests
         run: |
-          pytest -v
+          python -m pytest -v
 
   docker-build-push:
     name: Docker Build, Trivy Scan & Push to GHCR
