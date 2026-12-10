@@ -6,7 +6,7 @@
 ![Docker & GHCR](https://img.shields.io/badge/Container-GHCR-2496ED?logo=docker&logoColor=white)
 ![Kubernetes Minikube](https://img.shields.io/badge/Kubernetes-Minikube-326CE5?logo=kubernetes&logoColor=white)
 
-Production-grade machine learning inference service built for **AI381: MLOps** (Group 02). The service predicts customer subscription churn using a standardized **L2-Regularized Logistic Regression** model tracked in **MLflow**, protected by an automated **promotion gate**, tested with **pytest**, packaged into a hardened multi-stage **Docker** image scanned by **Trivy** and published to **GHCR**, and deployed to **Minikube** with two self-healing replicas behind a `ClusterIP` Service.
+Production-grade machine learning inference service built for **AI381: MLOps** (**Group 02**: **Lubna**, **Rawan**, and **Jana**). The service predicts customer subscription churn (`0 = stay`, `1 = churn`) using a standardized **L2-Regularized Logistic Regression (`LogisticRegressionL2`)** model tracked in **MLflow**, protected by an automated **promotion gate**, verified with **pytest**, packaged into a hardened multi-stage **Docker** image scanned by **Trivy** and published to **GHCR**, and deployed to **Minikube** with two self-healing replicas behind a `ClusterIP` Service.
 
 ---
 
@@ -27,11 +27,23 @@ flowchart LR
 
 ## Group 02 Team Ownership
 
-| Member | Role | Owned Files & Responsibilities |
-| :--- | :--- | :--- |
-| **Student 1** | ML Pipeline, Tracking, Gate & API | `requirements.txt`, `.gitignore`, `train.py`, `promote.py`, `app/__init__.py`, `app/schemas.py`, `app/main.py`, `tests/test_api.py`, `models/production_model.joblib`, `models/prod_meta.json` |
-| **Student 2** | Containerization & CI/CD Security | `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml` |
-| **Student 3** | Kubernetes GitOps & Documentation | `k8s/deployment.yaml`, `k8s/service.yaml`, `README.md`, `RUNBOOK.md`, `COST.md` |
+| Member | Role | GitHub | Owned Files & Responsibilities |
+| :--- | :--- | :--- | :--- |
+| **Lubna (Student 1)** | ML Pipeline, Tracking, Gate & API | `@LUBNA-27` | `requirements.txt`, `.gitignore`, `train.py`, `promote.py`, `app/__init__.py`, `app/schemas.py`, `app/main.py`, `tests/test_api.py`, `pytest.ini`, `models/production_model.joblib`, `models/prod_meta.json` |
+| **Rawan (Student 2)** | Containerization & CI/CD Security | `@hsusql` | `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml` |
+| **Jana (Student 3)** | Kubernetes GitOps & Documentation | `@jana-ashour` | `k8s/deployment.yaml`, `k8s/service.yaml`, `README.md`, `RUNBOOK.md`, `COST.md`, `PROJECT_REPORT.md` |
+
+---
+
+## Dataset, Model & Production Metrics
+
+- **Dataset:** Deterministic synthetic Customer Churn dataset generated in `train.py` (`2,500` records, `seed=42`, stratified **80% train / 20% test** split).
+- **Input Features (6):** `tenure_months` (`int`, `0–120`), `monthly_charges` (`float`, `>0–500`), `total_charges` (`float`, `0–60000`), `support_tickets` (`int`, `0–50`), `contract_type` (`0|1|2`), `has_autopay` (`0|1`).
+- **Target:** Binary churn (`0 = "stay"`, `1 = "churn"`), returned alongside `churn_probability` and `risk_tier` (`low`, `medium`, `high`).
+- **Model (`LogisticRegressionL2`):** Z-score standardization + L2-regularized logistic regression (`epochs=400`, `learning_rate=0.15`, `l2_reg=0.01`) logged to **MLflow** (`sqlite:///mlflow.db`).
+- **Promoted Production Metrics (`lr-dfc733c8`):**
+  - **Accuracy:** `0.9420` (94.20%)
+  - **Precision:** `0.9275` | **Recall:** `0.7273` | **F1 Score:** `0.8153` | **ROC AUC:** `0.9872`
 
 ---
 
@@ -41,7 +53,7 @@ Train the model with MLflow tracking, run the promotion gate, execute the `pytes
 
 **Linux / macOS (Bash):**
 ```bash
-python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && python train.py && python promote.py || true && pytest -v && uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && python train.py && python promote.py && python -m pytest -v && uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 **Windows (PowerShell):**
@@ -121,16 +133,19 @@ curl -i -s -X POST http://127.0.0.1:8000/predict \
 │   └── test_api.py               # Automated API (/health, /predict, 422) & promotion gate tests
 ├── train.py                      # Reproducible churn dataset + training + MLflow tracking
 ├── promote.py                    # Accuracy threshold & comparison promotion gate
+├── pytest.ini                    # Pytest pythonpath and test discovery configuration
 ├── Dockerfile                    # Multi-stage python:3.11-slim image, non-root user, HEALTHCHECK
 ├── .dockerignore                 # Excludes dev, test, K8s, and training-only artifacts
 ├── requirements.txt              # Runtime, MLflow, and pytest dependencies
+├── PROJECT_REPORT.md             # Study guide, practical walkthrough & 3-student video outlines
 ├── RUNBOOK.md                    # Minikube deployment, self-healing check, and rollback guide
 └── COST.md                       # Monthly cloud vs. Minikube cost comparison & optimizations
 ```
 
 ---
 
-## Operations & Cost Documentation
+## Documentation Guides
 
+- **Study & Video Guide (EN + AR):** See [PROJECT_REPORT.md](./PROJECT_REPORT.md).
 - **Deployment, Self-Healing & Rollback:** See [RUNBOOK.md](./RUNBOOK.md).
 - **Cloud Cost Estimate & Optimization:** See [COST.md](./COST.md).
