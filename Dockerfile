@@ -15,11 +15,15 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
 
-# Install only runtime serving packages (exclude mlflow/pytest/httpx to minimize
-# image size and reduce vulnerability surface).
+# Install only runtime serving packages (exclude mlflow/pytest/httpx and strip
+# build-time setuptools/wheel/pip to minimize image size and Trivy CVEs).
 RUN grep -E "^(fastapi|uvicorn|pydantic|joblib|numpy)" requirements.txt > runtime-requirements.txt \
     && pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r runtime-requirements.txt
+    && pip install --no-cache-dir -r runtime-requirements.txt \
+    && rm -rf /opt/venv/lib/python3.11/site-packages/setuptools* \
+              /opt/venv/lib/python3.11/site-packages/wheel* \
+              /opt/venv/lib/python3.11/site-packages/pip* \
+              /opt/venv/lib/python3.11/site-packages/_distutils_hack*
 
 # ==============================================================================
 # Stage 2: Runtime — minimal non-root production image
@@ -34,10 +38,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Apply OS security patches and remove apt cache
+# Apply OS security patches and remove apt cache + base-image build tools
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+              /usr/local/lib/python3.11/site-packages/setuptools* \
+              /usr/local/lib/python3.11/site-packages/wheel* \
+              /usr/local/lib/python3.11/site-packages/pip* \
+              /usr/local/lib/python3.11/site-packages/_distutils_hack*
 
 # Create non-root user and group (UID/GID 10001)
 RUN groupadd --gid 10001 appgroup \
