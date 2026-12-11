@@ -6,8 +6,12 @@ metadata:
     app: ml-service
     part: ai381-project-part1
     group: group-02
+  annotations:
+    kubernetes.io/change-cause: "initial deploy: ghcr.io/lubna-27/ai381-mlops-group02:latest"
 spec:
   replicas: 2
+  # Mark a stuck rollout (e.g. bad image tag) as failed after 2 minutes
+  progressDeadlineSeconds: 120
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
@@ -29,6 +33,9 @@ spec:
         fsGroup: 10001
       containers:
         - name: ml-service
+          # Trade-off: `:latest` keeps the Minikube demo simple (`minikube image build -t ...:latest`),
+          # but every revision then points at the same tag, so `rollout undo` cannot restore an older
+          # *build*. For a real release, pin the immutable CI tag instead, e.g. `:sha-<short-commit>`.
           image: ghcr.io/lubna-27/ai381-mlops-group02:latest
           imagePullPolicy: IfNotPresent
           ports:
@@ -63,9 +70,12 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 3
+          # Readiness = "can this pod serve predictions?" -> /health returns 503 until the model is loaded,
+          # so the pod is kept out of the Service endpoints.
+          # Liveness = "is the process alive?" -> a TCP check on the port. Using /health here would make a
+          # missing model restart the container forever (CrashLoopBackOff) instead of just staying NotReady.
           livenessProbe:
-            httpGet:
-              path: /health
+            tcpSocket:
               port: 8000
             initialDelaySeconds: 10
             periodSeconds: 10

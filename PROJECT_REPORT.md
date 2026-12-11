@@ -129,15 +129,21 @@ kubectl port-forward service/ml-service 8080:80
 # In a second terminal:
 curl -s http://127.0.0.1:8080/health
 
-# Self-healing test: delete 1 pod and confirm Kubernetes recreates it while /health stays 200
+# Self-healing test (from inside the cluster; port-forward pins ONE pod, so it is not a valid test):
+# Terminal 1: call the Service every 0.5 s and print the HTTP status
+kubectl run curl-probe --rm -it --restart=Never --image=curlimages/curl -- \
+  sh -c 'while true; do curl -s -o /dev/null -w "%{http_code}\n" http://ml-service/health; sleep 0.5; done'
+# Terminal 2: delete one pod; terminal 1 should keep printing 200
 POD=$(kubectl get pods -l app=ml-service -o jsonpath='{.items[0].metadata.name}')
 kubectl delete pod "$POD" --wait=false
-curl -s http://127.0.0.1:8080/health
-kubectl get pods -l app=ml-service
+kubectl get pods -l app=ml-service -w
 
-# Rollback test
+# Rollback test: undo needs a previous revision, so first roll out a bad one
+kubectl set image deployment/ml-service ml-service=ghcr.io/lubna-27/ai381-mlops-group02:does-not-exist
+kubectl get pods -l app=ml-service   # new pod ImagePullBackOff; old 2 pods keep serving (maxUnavailable: 0)
 kubectl rollout history deployment/ml-service
 kubectl rollout undo deployment/ml-service
+kubectl rollout status deployment/ml-service --timeout=120s
 ```
 
 ---
@@ -160,6 +166,6 @@ kubectl rollout undo deployment/ml-service
 
 ### Jana (Student 3 — Kubernetes Minikube, Runbook, Cost & Report)
 - **Start (~30s):** Show JUST LMS profile (name & student ID); say your name, student ID, and **Group 02**.
-- **Part 1 (~3m):** Show your GitHub commits/PR (`@jana-ashour`) on `LUBNA-27/ai381-mlops-group02`. Walk through `k8s/deployment.yaml` (`ml-service`, `replicas: 2`, `RollingUpdate` `maxUnavailable: 0`, `250m`/`256Mi` requests, `500m`/`512Mi` limits, `startupProbe`/`readinessProbe`/`livenessProbe` on `/health:8000`, `readOnlyRootFilesystem: true` + `/tmp` `emptyDir`), `k8s/service.yaml` (`ClusterIP` `80 -> 8000`), `README.md`, `RUNBOOK.md`, and `COST.md`. Demonstrate live on Minikube: `kubectl apply -f k8s/`, `kubectl get pods`, `kubectl port-forward service/ml-service 8080:80`, `/health` & `/predict`, `kubectl delete pod` recovery while `/health` stays `200`, and `kubectl rollout undo deployment/ml-service`. **Design choice:** Explain why `replicas: 2`, `maxUnavailable: 0`, and separate readiness/liveness probes guarantee zero-downtime self-healing.
-- **Part 2 (~2m):** Point to Step 6 (`Kubernetes (Minikube)`) on the `README.md` Mermaid diagram. Summarize Lubna's (`train.py`/MLflow, `promote.py`, FastAPI, `pytest`) and Rawan's (`Dockerfile`, CI/Trivy, GHCR) parts in one sentence each. Trace a pod deletion or bad rollout through Kubernetes Service endpoint updates, ReplicaSet recreation, and `kubectl rollout undo`.
-- **Part 3 (~2m — from your real experience):** Explain (1) why Group 02 chose `ClusterIP` + `port-forward` and `250m`/`256Mi` requests for Minikube, (2) the trade-off of `readOnlyRootFilesystem: true` (requiring `/tmp` `emptyDir`) or Minikube vs. managed cloud AKS/EKS/Cloud Run, (3) a real deployment issue fixed (e.g., `IfNotPresent` image loading in Minikube or probe timing), and (4) what you learned.
+- **Part 1 (~3m):** Show your GitHub commits/PR (`@jana-ashour`) on `LUBNA-27/ai381-mlops-group02`. Walk through `k8s/deployment.yaml` (`ml-service`, `replicas: 2`, `RollingUpdate` `maxUnavailable: 0`, `250m`/`256Mi` requests, `500m`/`512Mi` limits, `startupProbe`/`readinessProbe` on `/health:8000` + TCP `livenessProbe` on port `8000`, `readOnlyRootFilesystem: true` + `/tmp` `emptyDir`), `k8s/service.yaml` (`ClusterIP` `80 -> 8000`), `README.md`, `RUNBOOK.md`, and `COST.md`. Demonstrate live on Minikube: `kubectl apply -f k8s/`, `kubectl get pods`, `kubectl port-forward service/ml-service 8080:80`, `/health` & `/predict`, `kubectl delete pod` recovery while an in-cluster `curl-probe` loop keeps returning `200`, then a deliberately bad image tag (`kubectl set image ... :does-not-exist`) followed by `kubectl rollout undo deployment/ml-service`. **Design choice:** Explain why `replicas: 2` + `maxUnavailable: 0` keep serving during a pod deletion or a bad rollout, and why readiness checks the model (`/health` returns `503` until it is loaded) while liveness only checks the process (TCP), so a missing model makes a pod NotReady instead of crash-looping.
+- **Part 2 (~2m):** Point to Step 6 (`Kubernetes (Minikube)`) on the `README.md` Mermaid diagram. Summarize Lubna's (`train.py`/MLflow, `promote.py`, FastAPI, `pytest`) and Rawan's (`Dockerfile`, CI/Trivy, GHCR) parts in one sentence each. Trace a pod deletion or bad rollout through Kubernetes Service endpoint updates, ReplicaSet recreation, and `kubectl rollout undo` (and why `maxUnavailable: 0` keeps the old pods serving while the bad revision is stuck).
+- **Part 3 (~2m — from your real experience):** Explain (1) why Group 02 chose `ClusterIP` + `port-forward` and `250m`/`256Mi` requests for Minikube, (2) a trade-off: `readOnlyRootFilesystem: true` (requiring `/tmp` `emptyDir`), Minikube vs. managed cloud AKS/EKS/Cloud Run, or the `:latest` image tag (simple for Minikube, but every revision points at the same tag, so a real rollback should pin the CI `sha-<commit>` tag), (3) a real deployment issue fixed (e.g., `IfNotPresent` image loading in Minikube or probe timing), and (4) what you learned.

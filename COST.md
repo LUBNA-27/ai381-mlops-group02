@@ -7,7 +7,7 @@ This document compares the estimated monthly infrastructure cost for running our
 ## 1. Workload Assumptions
 
 - **Always-on Compute:** `2` replicas × (`0.25 vCPU`, `0.25 GiB RAM`) = `0.50 vCPU`, `0.50 GiB RAM` total requested (`730 hours/month`).
-- **Model & Container Footprint:** Compact L2 Logistic Regression joblib artifact (`<5 KB`) packaged in a slim `python:3.11-slim` multi-stage image (~160–220 MB compressed).
+- **Model & Container Footprint:** Compact L2 Logistic Regression joblib artifact (`<1 KB`) packaged in a slim `python:3.11-slim` multi-stage image (~160–220 MB compressed).
 - **Inference Volume:** ~500K–1M HTTP `POST /predict` calls/month (~1–2 GB outbound JSON traffic, within standard cloud egress free tiers).
 - **CI/CD:** GitHub Actions on a public repository (`LUBNA-27/ai381-mlops-group02`) with public `ghcr.io` container hosting.
 
@@ -18,7 +18,7 @@ This document compares the estimated monthly infrastructure cost for running our
 | Platform / Deployment Mode | Control Plane / Platform Fee | Compute (2 Replicas) | Registry & CI/CD | Ingress / Load Balancer & Logs | Estimated Monthly Total |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Local Minikube (University Eval)** | \$0.00 (local host VM) | \$0.00 (local CPU/RAM) | \$0.00 (`ghcr.io` + Actions public repo) | \$0.00 (`ClusterIP` + `port-forward`) | **\$0.00 / mo** |
-| **AWS ECS (Fargate)** | \$0.00 (no cluster fee) | ~\$16.10 (2 tasks × 0.25 vCPU / 0.5 GB Fargate Linux, US-East) | \$0.00 (public GHCR) or ~\$1.00 (ECR) | ~\$18.00–\$22.00 (ALB) + ~\$3.00 (CloudWatch) | **~\$37.10 – \$42.10 / mo** |
+| **AWS ECS (Fargate)** | \$0.00 (no cluster fee) | ~\$18.02 (2 tasks × 0.25 vCPU / 0.5 GB Fargate Linux/x86, US-East: \$0.000011244 per vCPU-s, \$0.000001235 per GB-s) | \$0.00 (public GHCR) or ~\$1.00 (ECR) | ~\$18.00–\$22.00 (ALB) + ~\$3.00 (CloudWatch) | **~\$39.02 – \$44.02 / mo** |
 | **AWS EKS (Managed Kubernetes)** | \$73.00 (\$0.10/hr cluster fee) | ~\$30.37–\$60.74 (1–2× `t3.medium` 2 vCPU / 4 GB nodes across AZs) | \$0.00 (public GHCR) or ~\$1.00 (ECR) | ~\$18.00–\$22.00 (ALB) + ~\$5.00 (CloudWatch) | **~\$126.37 – \$161.74 / mo** |
 | **GCP Cloud Run (Serverless)** | \$0.00 (managed) | ~\$5.00–\$14.00 (request-based billing w/ scale-to-zero, or ~\$24 for 2 always-warm min instances) | \$0.00 (public GHCR) or ~\$0.50 (Artifact Registry) | \$0.00 (built-in HTTPS endpoint) + ~\$2.00 (Cloud Logging) | **~\$7.00 – \$26.50 / mo** |
 | **GCP GKE (Autopilot / Standard)** | \$0.00 (GKE Free Tier 1 zonal/Autopilot cluster credit) or \$74.40 (additional clusters) | ~\$22.00–\$32.00 (Autopilot pod requests: 2 × 0.25 vCPU / 0.5 GiB or `e2-small`/`e2-medium` node) | \$0.00 (public GHCR) or ~\$0.50 (Artifact Registry) | ~\$18.00 (Cloud Load Balancing) + ~\$3.00 (Cloud Logging) | **~\$43.00 – \$53.50 / mo** |
@@ -34,7 +34,7 @@ This document compares the estimated monthly infrastructure cost for running our
 1. **Avoid EKS Cluster Overhead for Single-Service Workloads:**
    Running a single 2-replica inference service on **AWS ECS Fargate**, **GCP Cloud Run**, or **Azure Container Apps** eliminates the **\$73/month EKS control plane fee** and unused node capacity—cutting cloud spend by **65%–85%**.
 2. **Right-Size Pod Requests (`250m` CPU / `256Mi` RAM):**
-   Our pure-NumPy/joblib inference model uses `<50 MB` RAM at runtime. Tight resource requests allow higher pod density (bin packing) on shared cluster nodes in AKS/EKS/GKE.
+   The model artifact itself is under 1 KB, but the running service (Python + FastAPI + Uvicorn + NumPy) measured **~79 MB RSS** after 200 `/predict` calls — comfortably inside the `256Mi` request, leaving ~3× headroom. Tight resource requests allow higher pod density (bin packing) on shared cluster nodes in AKS/EKS/GKE.
 3. **Slim Multi-Stage Container (`python:3.11-slim`):**
    Excluding `mlflow`, `pytest`, and `.git` from the final runtime layer keeps the image small, lowering container registry storage, cross-AZ image pull egress, and cold-start scaling time.
 4. **Public GitHub Repo + `ghcr.io`:**
