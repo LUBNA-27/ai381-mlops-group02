@@ -74,44 +74,55 @@ curl -i -s -X POST http://127.0.0.1:8080/predict \
 
 ## 3. Test Pod Self-Healing (`kubectl delete pod`)
 
-With `replicas: 2` and `readinessProbe` + `livenessProbe` configured in `k8s/deployment.yaml`, deleting one pod triggers automatic ReplicaSet recovery while the surviving replica continues answering requests.
+With `replicas: 2`, a `readinessProbe` on `/health` (model loaded?) and a TCP `livenessProbe` on port `8000` (process alive?) configured in `k8s/deployment.yaml`, deleting one pod triggers automatic ReplicaSet recovery while the surviving replica continues answering requests.
 
-1. Identify a running pod:
+> **Do not use `kubectl port-forward` for this test.** `port-forward service/ml-service` does not load-balance: it picks **one** pod behind the Service and tunnels to it. If that is the pod you delete, the tunnel drops (`lost connection to pod`) and `/health` fails even though the Service itself is fine. Test from **inside** the cluster instead, so requests go through the Service's endpoints like real traffic.
+
+1. In **terminal 1**, start a client pod that calls the Service every 0.5 s and prints the HTTP status:
+   ```bash
+   kubectl run curl-probe --rm -it --restart=Never --image=curlimages/curl -- \
+     sh -c 'while true; do date +%T | tr "\n" " "; curl -s -o /dev/null -w "%{http_code}\n" http://ml-service/health; sleep 0.5; done'
+   ```
+   You should see a steady stream of `200`.
+2. In **terminal 2**, delete one pod:
    ```bash
    POD_NAME=$(kubectl get pods -l app=ml-service -o jsonpath='{.items[0].metadata.name}')
    echo "Deleting pod: $POD_NAME"
-   ```
-2. Delete the pod and immediately query `/health` (with `kubectl port-forward` active):
-   ```bash
    kubectl delete pod "$POD_NAME" --wait=false
-   curl -s http://127.0.0.1:8080/health
    ```
 3. Watch Kubernetes create and ready the replacement pod:
    ```bash
    kubectl get pods -l app=ml-service -w
    ```
-   Wait until two pods show `1/1 Running`, then press `Ctrl+C`.
+   Wait until two pods show `1/1 Running`, then press `Ctrl+C`. Terminal 1 should have kept printing `200` the whole time. Stop it with `Ctrl+C` (the pod is removed automatically because of `--rm`).
 
 ---
 
 ## 4. Roll Back a Bad Deployment (`kubectl rollout undo`)
 
-If a new image tag introduces a regression or fails readiness probes:
+`kubectl rollout undo` needs a **previous revision** to return to. Right after the first `kubectl apply` there is only revision 1, so `undo` has nothing to roll back to. For the demo, first create a deliberately bad revision 2, show that the old pods keep serving, then undo it.
 
-1. Check rollout revision history:
+1. Check the starting history (one revision):
    ```bash
    kubectl rollout history deployment/ml-service
    ```
-2. Roll back to the previous healthy revision:
+2. Roll out a bad image tag that does not exist (revision 2):
+   ```bash
+   kubectl set image deployment/ml-service ml-service=ghcr.io/lubna-27/ai381-mlops-group02:does-not-exist
+   kubectl annotate deployment/ml-service kubernetes.io/change-cause="bad release: missing image tag" --overwrite
+   kubectl get pods -l app=ml-service
+   ```
+   The new pod goes to `ErrImagePull` / `ImagePullBackOff`. Because `maxUnavailable: 0`, Kubernetes does **not** remove the two old pods, so the Service keeps answering `200` (check with the `curl-probe` loop from section 3). After `progressDeadlineSeconds: 120`, `kubectl rollout status` reports the rollout as failed.
+3. Roll back to the previous healthy revision:
    ```bash
    kubectl rollout undo deployment/ml-service
    ```
    *(Or target an explicit revision: `kubectl rollout undo deployment/ml-service --to-revision=1`)*
-3. Confirm the rollback completed and `/health` passes:
+4. Confirm the rollback completed and `/health` passes:
    ```bash
    kubectl rollout status deployment/ml-service --timeout=120s
+   kubectl rollout history deployment/ml-service
    kubectl get pods -l app=ml-service
-   curl -s http://127.0.0.1:8080/health
    ```
 
 ---
@@ -121,5 +132,5 @@ If a new image tag introduces a regression or fails readiness probes:
 | Symptom | Command | Likely Fix |
 | :--- | :--- | :--- |
 | `ErrImageNeverPull` / `ImagePullBackOff` | `kubectl describe pod -l app=ml-service` | Build/pull `ghcr.io/lubna-27/ai381-mlops-group02:latest` into Minikube or set GHCR package to Public. |
-| `503` on `/health` (`readinessProbe` failed) | `kubectl logs -l app=ml-service --tail=50` | Verify `models/production_model.joblib` and `models/prod_meta.json` are present inside `/app/models`. |
+| Pod `0/1 Running` (NotReady); app returns `503` on `/health` because the model is not loaded | `kubectl describe pod -l app=ml-service` and `kubectl logs -l app=ml-service --tail=50` | The pod stays out of the Service (readiness) but is **not** restarted (liveness is a TCP check). Verify `models/production_model.joblib` and `models/prod_meta.json` are present inside `/app/models`. |
 | `CrashLoopBackOff` on startup | `kubectl logs -l app=ml-service --previous` | Confirm `/tmp` `emptyDir` mount exists for `readOnlyRootFilesystem: true` and UID `10001` permissions. |
