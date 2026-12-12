@@ -26,3 +26,11 @@ k8s/
 *.md
 .DS_Store
 Thumbs.db
+
+# Local testing and code quality artifacts
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+.tox/
